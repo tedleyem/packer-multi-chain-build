@@ -1,0 +1,77 @@
+name: Build Packer AMIs
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-base-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Packer
+        uses: hashicorp/setup-packer@v3
+        with:
+          packer_version: 1.10.0 # Adjust to the desired version
+
+      - name: Build base image
+        id: build_base
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          cd base-image
+          packer init packer-base.json
+          packer build -force packer-base.json > packer-base-output.log
+          # Extract AMI ID from Packer output
+          AMI_ID=$(grep -oP 'ami-[0-9a-f]{17}' packer-base-output.log | tail -1)
+          echo "BASE_AMI_ID=$AMI_ID" >> $GITHUB_ENV
+        continue-on-error: false
+
+      - name: Upload base image log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packer-base-log
+          path: base-image/packer-base-output.log
+          retention-days: 5
+
+    outputs:
+      base_ami_id: ${{ env.BASE_AMI_ID }}
+
+  build-enhanced-image:
+    needs: build-base-image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Packer
+        uses: hashicorp/setup-packer@v3
+        with:
+          packer_version: 1.10.0
+
+      - name: Build enhanced image
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          BASE_AMI_ID: ${{ needs.build-base-image.outputs.base_ami_id }}
+        run: |
+          cd enhanced-image
+          packer init packer-enhanced.json
+          packer build -var "base_ami_id=$BASE_AMI_ID" -force packer-enhanced.json > packer-enhanced-output.log
+
+      - name: Upload enhanced image log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: packer-enhanced-log
+          path: enhanced-image/packer-enhanced-output.log
+          retention-days: 5

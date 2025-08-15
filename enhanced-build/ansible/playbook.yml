@@ -1,0 +1,45 @@
+  - name: Enhance WordPress with plugins and security
+    hosts: all
+    become: yes
+    vars:
+      wp_plugins: "{{ wp_plugins | split(' ') }}"
+    tasks:  
+    
+  - name: Install security packages
+    apt:
+      name: [ ufw, fail2ban, clamav ]
+    state: present
+
+  - name: Enable and configure UFW
+    ufw:
+      state: enabled
+      policy: deny
+      rule: allow
+      port: "{{ item }}"
+    loop:
+      - 22
+      - 80
+      - 443
+
+  - name: Start and enable fail2baan
+    service:
+      name: fail2ban
+      state: started
+      enabled: yes
+  
+  - name: Install WP-CLI
+    get_url:
+      url: "https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar"
+      dest: "/usr/local/bin/wp"
+      mode: "0755"
+          
+  - name: Install WordPress plugins
+    command: "wp plugin install {{ item }} --activate --path=/var/www/html/wordpress"
+    become_user: www-data
+    loop: "{{ wp_plugins }}"
+  
+  - name: Harden WordPress
+    script: files/secure-wordpress.sh
+    args:
+      executable: /bin/bash
+

@@ -1,0 +1,44 @@
+{
+  "variables": {
+    "aws_access_key": "{{env `AWS_ACCESS_KEY_ID`}}",
+    "aws_secret_key": "{{env `AWS_SECRET_ACCESS_KEY`}}",
+    "aws_region": "us-east-1",
+    "ami_name": "wordpress-base-{{timestamp}}",
+    "ssh_username": "ubuntu"
+  },
+  "builders": [
+    {
+      "type": "amazon-ebs",
+      "access_key": "{{user `aws_access_key`}}",
+      "secret_key": "{{user `aws_secret_key`}}",
+      "region": "{{user `aws_region`}}",
+      "instance_type": "t2.micro",
+      "source_ami_filter": {
+        "filters": {
+          "virtualization-type": "hvm",
+          "name": "ubuntu/images/*ubuntu-focal-20.04-amd64-server-*",
+          "root-device-type": "ebs"
+        },
+        "owners": ["099720109477"],
+        "most_recent": true
+      },
+      "ami_name": "{{user `ami_name`}}",
+      "ssh_username": "{{user `ssh_username`}}",
+      "associate_public_ip_address": true,
+      "force_deregister": true,
+      "force_delete_snapshot": true
+    }
+  ],
+  "provisioners": [
+    {
+      "type": "shell",
+      "script": "scripts/bootstrap.sh"
+    },
+    {
+      "type": "ansible",
+      "playbook_file": "ansible/playbook.yml",
+      "extra_arguments": ["--extra-vars", "db_name=wordpress db_user=wp_user db_password=securepassword"],
+      "ansible_env_vars": ["ANSIBLE_HOST_KEY_CHECKING=False"]
+    }
+  ]
+}
